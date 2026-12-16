@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAVITY HELIX — Arcade Edition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cyan: #00f3ff;
+    --magenta: #ff007f;
+    --amber: #ffae00;
+    --green: #39ff14;
+    --void: #05050a;
+    --font-pixel: "Press Start 2P", "Silkscreen", monospace;
+    --font-ui: "Silkscreen", "Press Start 2P", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden; background: var(--void); color: #e8f6ff;
+    font-family: var(--font-ui); user-select: none;
+  }
+  #layout { display: flex; height: 100%; }
+  .side { width: 176px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .ad {
+    position: relative; border: 2px solid #1d2440; background: #0a0b16; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; color: #3b466d;
+    font-family: var(--font-pixel); font-size: 9px; text-align: center; white-space: pre-line;
+    line-height: 1.6;
+  }
+  .ad::after {
+    content: "AD"; position: absolute; top: 4px; right: 4px; font-size: 7px; padding: 2px 4px;
+    border: 1px solid #3b466d; color: #8591bd; background: #05050acc; pointer-events: none;
+    z-index: 2;
+  }
+  .ad img, .ad video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sky { width: 160px; height: 600px; max-height: 96vh; }
+  .rect { width: 300px; height: 250px; margin: 14px auto; }
+  @media (max-width: 1099px) { .side { display: none; } }
+
+  #stage { position: relative; flex: 1; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Subtle Arcade Scanline Overlay */
+  #stage::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0) 2px,
+      rgba(0, 0, 0, 0.16) 3px,
+      rgba(0, 0, 0, 0.16) 4px
+    );
+  }
+
+  /* In-Game Arcade HUD */
+  .hud { position: absolute; pointer-events: none; text-transform: uppercase; z-index: 3; transition: opacity 0.25s; }
+  .hud.off { opacity: 0; }
+  .label { font-family: var(--font-pixel); font-size: 9px; color: #7b88b5; letter-spacing: 1px; margin-bottom: 6px; }
+  .value { font-family: var(--font-pixel); font-size: 20px; font-variant-numeric: tabular-nums; }
+  #tl { top: 18px; left: 20px; }
+  #tc { top: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #tr { top: 18px; right: 20px; text-align: right; }
+  #bl { bottom: 18px; left: 20px; width: 250px; }
+  #br { bottom: 18px; right: 20px; text-align: right; }
+
+  #score { color: var(--cyan); text-shadow: 0 0 10px var(--cyan); }
+  #mult { color: var(--amber); text-shadow: 0 0 10px var(--amber); }
+  #sectorHud { font-family: var(--font-pixel); font-size: 11px; color: #fff; text-shadow: 0 0 8px var(--magenta); }
+  #sectorSub { font-size: 10px; color: var(--cyan); margin-top: 4px; letter-spacing: 1px; }
+
+  #bar { height: 14px; border: 2px solid var(--cyan); margin-top: 6px; background: #05050acc; padding: 2px; }
+  #fill { height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+  #ready { font-family: var(--font-pixel); font-size: 9px; margin-top: 6px; height: 14px; color: var(--green); }
+  #shield { font-family: var(--font-pixel); font-size: 9px; color: var(--green); margin-top: 6px; }
+
+  /* Operius-Style Live Front Screen */
+  #front {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: space-between; padding: 28px 20px 22px; z-index: 4;
+    background: radial-gradient(circle at center, transparent 18%, #05050ad4 100%);
+  }
+  #front[hidden] { display: none; }
+
+  .title-wrap { text-align: center; }
+  .insert-coin {
+    font-family: var(--font-pixel); font-size: 10px; color: var(--amber);
+    letter-spacing: 2px; margin-bottom: 10px; animation: blink 1.1s steps(2, start) infinite;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+
+  .hero-title {
+    font-family: var(--font-pixel); font-size: clamp(24px, 4.2vw, 44px);
+    line-height: 1.25; letter-spacing: 4px; color: #fff;
+    text-shadow: 3px 3px 0 var(--magenta), -2px -2px 0 var(--cyan), 0 0 24px var(--cyan);
+  }
+  .stats-row {
+    display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 12px;
+  }
+  .best-pill {
+    padding: 6px 12px; border: 2px solid #00f3ff55; background: #05050acc;
+    font-family: var(--font-pixel); font-size: 9px; color: var(--cyan);
+  }
+  .best-pill b { color: #fff; }
+
+  /* Center Arcade Cabinet Controls */
+  .front-center { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 540px; }
+
+  /* Mode Switcher */
+  .mode-bar { display: flex; gap: 8px; }
+  .mode-btn {
+    font-family: var(--font-pixel); font-size: 10px; padding: 9px 14px;
+    background: #070812dd; color: #7b88b5; border: 2px solid #263159; cursor: pointer;
+  }
+  .mode-btn.active {
+    color: #05050a; background: var(--amber); border-color: var(--amber);
+    box-shadow: 0 0 16px #ffae0088;
+  }
+
+  /* 10-Sector Selector Card */
+  .sector-box {
+    width: 100%; border: 2px solid var(--cyan); background: #070915e6;
+    padding: 12px 14px; box-shadow: 0 0 22px #00f3ff33;
+  }
+  .sector-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .nav-arrow {
+    font-family: var(--font-pixel); font-size: 12px; padding: 8px 12px;
+    background: #0d1226; color: var(--cyan); border: 2px solid var(--cyan); cursor: pointer;
+  }
+  .nav-arrow:hover { background: var(--cyan); color: #05050a; }
+  .sector-info { text-align: center; flex: 1; }
+  .sector-num { font-family: var(--font-pixel); font-size: 9px; color: var(--amber); margin-bottom: 5px; }
+  .sector-name { font-family: var(--font-pixel); font-size: 13px; color: #fff; margin-bottom: 6px; }
+  .sector-desc { font-size: 12px; color: #a8b7e6; line-height: 1.4; }
+  .diff-pips { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
+  .pip { width: 14px; height: 6px; background: #1a213d; border: 1px solid #354373; }
+  .pip.on { background: var(--magenta); border-color: #ff77ba; box-shadow: 0 0 6px var(--magenta); }
+
+  .play-btn {
+    font-family: var(--font-pixel); font-size: 15px; letter-spacing: 3px; padding: 14px 36px;
+    color: #05050a; background: var(--cyan); border: 2px solid #fff;
+    box-shadow: 0 0 26px var(--cyan); cursor: pointer; transition: transform 0.1s;
+  }
+  .play-btn:hover { transform: scale(1.04); background: #8affff; }
+
+  .sub-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .ghost-btn {
+    font-family: var(--font-pixel); font-size: 9px; padding: 8px 12px; background: #05050acc;
+    color: #9fb0de; border: 2px solid #2b365e; cursor: pointer;
+  }
+  .ghost-btn:hover { color: #fff; border-color: var(--cyan); }
+  .ghost-btn.honour { color: var(--amber); border-color: #ffae0066; }
+  .ghost-btn.honour:hover { border-color: var(--amber); background: #ffae0018; }
+
+  .front-footer {
+    text-align: center; font-size: 11px; color: #9fb0de; line-height: 1.7;
+    background: #05050ad9; padding: 8px 16px; border: 2px solid #1d2440; max-width: 720px;
+  }
+  .front-footer b { color: #fff; }
+
+  /* Modal Overlays */
+  .overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #05050acc; z-index: 6; overflow: auto; padding: 16px;
+  }
+  .overlay[hidden] { display: none; }
+  .panel {
+    text-align: center; padding: 22px 26px; margin: auto; border: 2px solid var(--magenta);
+    background: #090a14f7; box-shadow: 0 0 32px #ff007f66; max-width: 480px; width: 100%;
+  }
+  h2 {
+    font-family: var(--font-pixel); font-size: 18px; letter-spacing: 2px;
+    color: var(--magenta); text-shadow: 0 0 12px var(--magenta); margin-bottom: 12px;
+  }
+  p { margin: 8px 0; line-height: 1.65; color: #aab6e0; font-size: 13px; }
+  b { color: #fff; }
+  button.btn {
+    font-family: var(--font-pixel); font-size: 10px; cursor: pointer; padding: 11px 16px; margin: 6px 4px;
+    background: transparent; color: var(--cyan); border: 2px solid var(--cyan);
+  }
+  button.btn:hover { background: #00f3ff22; }
+  button.btn.amber { color: var(--amber); border-color: var(--amber); }
+  button.btn.amber:hover { background: #ffae0022; }
+  button[hidden] { display: none; }
+
+  /* Credits & Honour List */
+  .credit-grid { text-align: left; border-top: 2px solid #1d2440; border-bottom: 2px solid #1d2440; padding: 12px 0; margin: 12px 0; }
+  .credit-row { margin-bottom: 10px; }
+  .credit-row:last-child { margin-bottom: 0; }
+  .credit-role { font-family: var(--font-pixel); font-size: 8px; color: var(--cyan); margin-bottom: 4px; }
+  .credit-val { font-size: 13px; color: #fff; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <aside class="side"><div class="ad sky" id="ad-left"></div></aside>
+
+  <main id="stage">
+    <canvas id="game"></canvas>
+
+    <!-- In-Game HUD -->
+    <div class="hud off" id="tl">
+      <div class="label" id="scoreLabel">SCORE</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="hud off" id="tc">
+      <div id="sectorHud">SECTOR 01</div>
+      <div id="sectorSub">NEON HORIZON</div>
+    </div>
+    <div class="hud off" id="tr">
+      <div class="label">MULTIPLIER</div>
+      <div class="value" id="mult">x1</div>
+    </div>
+    <div class="hud off" id="bl">
+      <div class="label">HELIX BEAM <span id="pct">0%</span></div>
+      <div id="bar"><div id="fill"></div></div>
+      <div id="ready"></div>
+    </div>
+    <div class="hud off" id="br">
+      <div class="label" id="trackLabel">ACTIVE TRACK</div>
+      <div class="value" id="track">INNER</div>
+      <div id="shield"></div>
+    </div>
+
+    <!-- Operius-Style Arcade Front Screen -->
+    <div id="front">
+      <div class="title-wrap">
+        <div class="insert-coin">PRESS START · FREE PLAY</div>
+        <h1 class="hero-title">GRAVITY HELIX</h1>
+        <div class="stats-row">
+          <div class="best-pill">1P BEST: <b id="frontHighSolo">0</b></div>
+          <div class="best-pill">CO-OP BEST: <b id="frontHighCoop">0</b></div>
+        </div>
+      </div>
+
+      <div class="front-center">
+        <!-- 1P vs 2P Co-Op Selector -->
+        <div class="mode-bar">
+          <button class="mode-btn active" id="modeSoloBtn">1P SOLO</button>
+          <button class="mode-btn" id="modeCoopBtn">2P CO-OP</button>
+        </div>
+
+        <!-- 10 Sectors Selector -->
+        <div class="sector-box">
+          <div class="sector-top">
+            <button class="nav-arrow" id="prevSecBtn">&lt;</button>
+            <div class="sector-info">
+              <div class="sector-num" id="secNum">SECTOR 01 / 10</div>
+              <div class="sector-name" id="secName">NEON HORIZON</div>
+              <div class="sector-desc" id="secDesc">Standard polarity calibration. Learn the rails.</div>
+              <div class="diff-pips" id="secPips"></div>
+            </div>
+            <button class="nav-arrow" id="nextSecBtn">&gt;</button>
+          </div>
+        </div>
+
+        <button class="play-btn" id="startBtn">START RUN</button>
+
+        <div class="sub-actions">
+          <button class="ghost-btn" id="muteBtn">SFX: ON [M]</button>
+          <button class="ghost-btn honour" id="creditsBtn">CREDITS &amp; HONOUR</button>
+        </div>
+      </div>
+
+      <div class="front-footer" id="controlsHint">
+        <b>A / D</b> or <b>← →</b> Orbit &nbsp;·&nbsp; <b>W / S</b> or <b>↑ ↓</b> Swap Polarity &nbsp;·&nbsp; <b>SPACE</b> Helix Beam (100%)
+      </div>
+    </div>
+
+    <!-- Credits & Honour Modal -->
+    <div class="overlay" id="creditsModal" hidden>
+      <div class="panel" style="border-color: var(--cyan); box-shadow: 0 0 32px #00f3ff55;">
+        <h2 style="color: var(--cyan); text-shadow: 0 0 12px var(--cyan);">CREDITS &amp; HONOUR</h2>
+        <div class="credit-grid">
+          <div class="credit-row">
+            <div class="credit-role">GAME DESIGN &amp; ENGINEERING</div>
+            <div class="credit-val"><b>Mohammad Ayan Alam</b> (CAPT4IN_ROOT) · Northern Web Solution</div>
+          </div>
+          <div class="credit-row">
+            <div class="credit-role">ARCADE LINEAGE &amp; TRIBUTE</div>
+            <div class="credit-val">Honouring classic vector &amp; tunnel shooters: <b>Tempest</b> (Dave Theurer, 1981) &amp; <b>Operius</b> (Mors).</div>
+          </div>
+          <div class="credit-row">
+            <div class="credit-role">AUDIO &amp; RENDER ENGINE</div>
+            <div class="credit-val">100% Procedural Web Audio Synth &amp; Zero-Asset HTML5 Vector Canvas</div>
+          </div>
+          <div class="credit-row">
+            <div class="credit-role">SPECIAL HONOUR</div>
+            <div class="credit-val">Dedicated to late-night arcade high-score chasers &amp; indie web builders.</div>
+          </div>
+        </div>
+        <button class="btn" id="closeCreditsBtn">BACK TO CABINET [ESC]</button>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div class="overlay" id="paused" hidden>
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <p>Press <b>P</b> or <b>ESC</b> to resume</p>
+        <button class="btn" id="resumeBtn">RESUME</button>
+        <button class="btn amber" id="homeBtn">MAIN MENU</button>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div class="overlay" id="over" hidden>
+      <div class="panel">
+        <h2>GAME OVER</h2>
+        <p id="overModeLabel">1P SOLO · SECTOR 01</p>
+        <p>SCORE <b id="final">0</b> &nbsp;·&nbsp; BEST <b id="high">0</b></p>
+        <div class="ad rect" id="ad-modal"></div>
+        <button class="btn" id="retryBtn">RETRY [SPACE]</button>
+        <button class="btn amber" id="reviveBtn">REVIVE (+1 SHIELD)</button>
+        <button class="btn" id="overHomeBtn">MENU</button>
+      </div>
+    </div>
+
+    <!-- Rewarded Ad Stub -->
+    <div class="overlay" id="rewarded" hidden>
+      <div class="panel">
+        <h2>SPONSOR BREAK</h2>
+        <p>Revive shield charging in <b id="countdown">5</b>s</p>
+        <button class="btn" id="skipBtn">SKIP</button>
+      </div>
+    </div>
+  </main>
+
+  <aside class="side"><div class="ad sky" id="ad-right"></div></aside>
+</div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+1. NETLIFY ROOT AD LOADER
+   Drop any of these files into your Netlify root folder alongside index.html:
+   - ad-left.mp4  | ad-left.jpg  | ad-left.png   (160 x 600)
+   - ad-right.mp4 | ad-right.jpg | ad-right.png  (160 x 600)
+   - ad-modal.mp4 | ad-modal.jpg | ad-modal.png  (300 x 250)
+   Optional: add click-through URLs in `href` below.
+   ===================================================================== */
+const AD_SLOTS = [
+  { id: "ad-left",  base: "./ad-left",  href: "", label: "160 x 600\nARCADE AD" },
+  { id: "ad-right", base: "./ad-right", href: "", label: "160 x 600\nARCADE AD" },
+  { id: "ad-modal", base: "./ad-modal", href: "", label: "300 x 250\nSPONSOR" },
+];
+
+function wrapAndMount(box, media, href) {
+  box.textContent = "";
+  if (href) {
+    const link = document.createElement("a");
+    Object.assign(link, { href, target: "_blank", rel: "noopener sponsored" });
+    link.style.cssText = "width:100%;height:100%;display:block";
+    link.appendChild(media);
+    box.appendChild(link);
+  } else {
+    box.appendChild(media);
+  }
+}
+
+function mountAds() {
+  for (const slot of AD_SLOTS) {
+    const box = document.getElementById(slot.id);
+    if (!box) continue;
+
+    // 1. Try .mp4 video first
+    const vid = document.createElement("video");
+    vid.autoplay = vid.muted = vid.loop = vid.playsInline = true;
+    vid.src = `${slot.base}.mp4`;
+
+    vid.onloadeddata = () => wrapAndMount(box, vid, slot.href);
+    vid.onerror = () => {
+      // 2. Fallback to .jpg
+      const img = document.createElement("img");
+      img.alt = "Advertisement";
+      img.src = `${slot.base}.jpg`;
+      img.onload = () => wrapAndMount(box, img, slot.href);
+      img.onerror = () => {
+        // 3. Fallback to .png, then placeholder text
+        img.onerror = () => { box.textContent = slot.label; };
+        img.src = `${slot.base}.png`;
+      };
+    };
+  }
+}
+
+/* =====================================================================
+2. PORTAL SDK HOOKS
+   ===================================================================== */
+function onGameStart() { /* e.g. sdk.gameplayStart() */ }
+function onGameOver(score) { /* e.g. sdk.gameplayStop(); submit score */ }
+
+function onRewardedAd() {
+  return new Promise(resolve => {
+    const box = $("rewarded"), count = $("countdown");
+    let left = 5;
+    count.textContent = left;
+    box.hidden = false;
+    const done = ok => { clearInterval(timer); box.hidden = true; resolve(ok); };
+    const timer = setInterval(() => { count.textContent = --left; if (left <= 0) done(true); }, 1000);
+    $("skipBtn").onclick = () => done(false);
+  });
+}
+
+/* =====================================================================
+3. 10 SECTORS (MAPS) & GAME CONSTANTS
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2;
+const COL = { cyan: "#00f3ff", magenta: "#ff007f", amber: "#ffae00", green: "#39ff14" };
+const SEGMENTS = 16, FOV = 300, FAR = 2400, RING_GAP = 200;
+const TRACK = [0.82, 1.18]; // 0 = Inner, 1 = Outer
+const BEAM_TIME = 1.6;
+const rand = (a, b) => a + Math.random() * (b - a);
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+const SECTORS = [
+  {
+    id: 1, name: "NEON HORIZON", diff: 1,
+    desc: "Calm straight rails. Master inner/outer polarity.",
+    railCol: "#00f3ff", ringCol: "#ff007f",
+    speed: 500, spawnRate: 0.96, curve: 0.15, drift: 0.0, barrierChance: 0.0, waveMax: 1
+  },
+  {
+    id: 2, name: "VECTOR DRIFT", diff: 2,
+    desc: "Gentle tunnel curves & sweeping laser arcs appear.",
+    railCol: "#00f3ff", ringCol: "#9d4edd",
+    speed: 560, spawnRate: 0.88, curve: 0.45, drift: 0.25, barrierChance: 0.22, waveMax: 1
+  },
+  {
+    id: 3, name: "MAGNETIC WELL", diff: 3,
+    desc: "Strafing drones shift lanes mid-flight.",
+    railCol: "#39ff14", ringCol: "#00f3ff",
+    speed: 610, spawnRate: 0.82, curve: 0.55, drift: 0.65, barrierChance: 0.24, waveMax: 2
+  },
+  {
+    id: 4, name: "TWIN HELIX", diff: 4,
+    desc: "Paired enemy formations force rapid track swaps.",
+    railCol: "#ffae00", ringCol: "#ff007f",
+    speed: 660, spawnRate: 0.76, curve: 0.65, drift: 0.55, barrierChance: 0.28, waveMax: 3
+  },
+  {
+    id: 5, name: "SOLAR FLARE", diff: 5,
+    desc: "High-velocity amber rush with wide arc barriers.",
+    railCol: "#ff5400", ringCol: "#ffae00",
+    speed: 720, spawnRate: 0.70, curve: 0.75, drift: 0.75, barrierChance: 0.34, waveMax: 3
+  },
+  {
+    id: 6, name: "CRYO VORTEX", diff: 6,
+    desc: "Deep corkscrew bends obscure incoming threats.",
+    railCol: "#00bbf9", ringCol: "#f15bb5",
+    speed: 770, spawnRate: 0.65, curve: 1.05, drift: 0.80, barrierChance: 0.30, waveMax: 3
+  },
+  {
+    id: 7, name: "PHASE RIFT", diff: 7,
+    desc: "Rapid-fire squadrons & high-spin laser gates.",
+    railCol: "#b5179e", ringCol: "#4cc9f0",
+    speed: 820, spawnRate: 0.60, curve: 0.90, drift: 1.05, barrierChance: 0.38, waveMax: 4
+  },
+  {
+    id: 8, name: "OVERDRIVE CORE", diff: 8,
+    desc: "Hypersonic tunnel speed. Thread hoops to survive.",
+    railCol: "#ff0054", ringCol: "#ffbd00",
+    speed: 880, spawnRate: 0.55, curve: 0.85, drift: 1.15, barrierChance: 0.36, waveMax: 4
+  },
+  {
+    id: 9, name: "OBLIVION SPIRAL", diff: 9,
+    desc: "Extreme curvature & dense multi-track barrages.",
+    railCol: "#7209b7", ringCol: "#39ff14",
+    speed: 930, spawnRate: 0.50, curve: 1.25, drift: 1.25, barrierChance: 0.42, waveMax: 4
+  },
+  {
+    id: 10, name: "SINGULARITY ZERO", diff: 10,
+    desc: "Maximum arcade chaos. Only masters endure.",
+    railCol: "#ffffff", ringCol: "#ff007f",
+    speed: 990, spawnRate: 0.45, curve: 1.35, drift: 1.40, barrierChance: 0.45, waveMax: 5
+  }
+];
+
+/* =====================================================================
+4. PROCEDURAL AUDIO
+   ===================================================================== */
+const Sound = {
+  ctx: null, muted: false, step: 0, next: 0,
+
+  init() {
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const c = this.ctx = new AC();
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.5;
+    this.master.connect(c.createDynamicsCompressor()).connect(c.destination);
+    this.music = c.createGain();
+    this.filter = c.createBiquadFilter(); this.filter.type = "lowpass"; this.filter.Q.value = 8;
+    this.filter.connect(this.music).connect(this.master);
+    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  },
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.ctx) this.master.gain.value = this.muted ? 0 : 0.5;
+    $("muteBtn").textContent = `SFX: ${this.muted ? "OFF" : "ON"} [M]`;
+  },
+
+  tone(type, f0, f1, dur, vol, when = 0, dest = this.master) {
+    if (!this.ctx) return;
+    const t = when || this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(dest);
+    o.start(t); o.stop(t + dur);
+  },
+
+  burst(dur, vol, cutoff) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource();
+    const f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = this.noise; f.type = "lowpass"; f.frequency.value = cutoff;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f).connect(g).connect(this.master);
+    s.start(t); s.stop(t + dur);
+  },
+
+  fire()    { this.tone("square", 1800, 600, 0.06, 0.045); },
+  swap(up)  { this.tone("triangle", up ? 260 : 780, up ? 780 : 260, 0.14, 0.22); },
+  sectorUp(){ [440, 554, 659, 880].forEach((f, i) =>
+                this.ctx && this.tone("square", f, f, 0.16, 0.12, this.ctx.currentTime + i * 0.06)); },
+  chime()   { [660, 990, 1320].forEach((f, i) =>
+                this.ctx && this.tone("sine", f, f, 0.5, 0.14, this.ctx.currentTime + i * 0.05)); },
+  boom()    { this.tone("sine", 140, 30, 0.35, 0.6); this.burst(0.25, 0.25, 900); },
+  roar()    { [55, 55.7, 110.4].forEach(f => this.tone("sawtooth", f, f * 1.6, BEAM_TIME, 0.22));
+              this.burst(BEAM_TIME, 0.18, 1800); },
+
+  update(intensity, playing) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.music.gain.setTargetAtTime(playing ? 0.7 : 0, now, 0.05);
+    if (!playing) { this.next = 0; return; }
+    this.filter.frequency.setTargetAtTime(280 + intensity * 3200, now, 0.2);
+    const sixteenth = 60 / (130 + intensity * 26) / 4;
+    if (this.next < now) this.next = now + 0.02;
+    const roots = [55, 55, 43.65, 49];
+    const arp = [1, 1, 2, 1, 1.5, 1, 2, 3];
+    while (this.next < now + 0.12) {
+      const root = roots[Math.floor(this.step / 16) % roots.length];
+      const f = root * arp[this.step % arp.length];
+      this.tone("sawtooth", f, f, sixteenth * 0.9, 0.22, this.next, this.filter);
+      if (this.step % 4 === 0) this.tone("sine", 120, 40, 0.12, 0.45, this.next, this.music);
+      this.next += sixteenth; this.step++;
+    }
+  },
+};
+
+/* =====================================================================
+5. STATE & FRONT-SCREEN SETUP
+   ===================================================================== */
+const canvas = $("game"), ctx = canvas.getContext("2d");
+let W = 0, H = 0, R = 0, G, state = "start";
+let selectedSector = 0; // 0..9 (Sector 1..10)
+let gameMode = "solo";  // "solo" | "coop"
+let highSolo = 0, highCoop = 0;
+const keys = new Set();
+
+try {
+  highSolo = Number(localStorage.getItem("gravityHelixHighSolo")) || 0;
+  highCoop = Number(localStorage.getItem("gravityHelixHighCoop")) || 0;
+} catch (e) {}
+
+function refreshFrontUI() {
+  $("frontHighSolo").textContent = highSolo.toLocaleString();
+  $("frontHighCoop").textContent = highCoop.toLocaleString();
+
+  $("modeSoloBtn").classList.toggle("active", gameMode === "solo");
+  $("modeCoopBtn").classList.toggle("active", gameMode === "coop");
+
+  $("controlsHint").innerHTML = gameMode === "solo"
+    ? `<b>A / D</b> or <b>← →</b> Orbit &nbsp;·&nbsp; <b>W / S</b> or <b>↑ ↓</b> Swap Polarity &nbsp;·&nbsp; <b>SPACE</b> Helix Beam`
+    : `<b>P1 (INNER):</b> <b>A/D</b> Orbit + <b>W</b> Beam &nbsp;|&nbsp; <b>P2 (OUTER):</b> <b>←/→</b> Orbit + <b>↑</b> Beam`;
+
+  const sec = SECTORS[selectedSector];
+  $("secNum").textContent = `SECTOR ${String(sec.id).padStart(2, "0")} / 10`;
+  $("secName").textContent = sec.name;
+  $("secName").style.color = sec.railCol;
+  $("secDesc").textContent = sec.desc;
+
+  const pips = $("secPips");
+  pips.innerHTML = "";
+  for (let i = 1; i <= 10; i++) {
+    const d = document.createElement("div");
+    d.className = "pip" + (i <= sec.diff ? " on" : "");
+    pips.appendChild(d);
+  }
+}
+
+function newGame() {
+  return {
+    mode: gameMode,
+    sectorIdx: selectedSector,
+    sectorTimer: 0,
+    angle: Math.PI / 2, vel: 0, track: 0, swapFx: 0,
+    angle2: Math.PI / 2, vel2: 0,
+    score: 0, mult: 1, charge: 0, shields: 0, invuln: 0, revived: false,
+    time: 0, scroll: 0, boost: 0,
+    beam: 0, beamAngle: Math.PI / 2,
+    fireCd: 0, fireCd2: 0, spawnCd: 0.9,
+    shake: 0, hitStop: 0, flash: 0, overAt: 0, demoTimer: 0,
+    objects: [], bullets: [], particles: [],
+  };
+}
+G = newGame();
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  R = Math.min(W, H) * 0.36;
+}
+
+function show(next) {
+  state = next;
+  $("front").hidden = next !== "start";
+  $("creditsModal").hidden = next !== "credits";
+  $("paused").hidden = next !== "paused";
+  $("over").hidden = next !== "over";
+  const showHud = next === "playing" || next === "paused";
+  ["tl", "tc", "tr", "bl", "br"].forEach(id => $(id).classList.toggle("off", !showHud));
+}
+
+function start() {
+  Sound.init();
+  G = newGame();
+  G.boost = 0.8;
+  keys.clear();
+  show("playing");
+  onGameStart();
+}
+
+function goHome() {
+  G = newGame();
+  keys.clear();
+  refreshFrontUI();
+  show("start");
+}
+
+function gameOver() {
+  show("over");
+  G.overAt = performance.now();
+  const score = Math.floor(G.score);
+  const sec = SECTORS[G.sectorIdx];
+
+  if (G.mode === "coop") {
+    highCoop = Math.max(highCoop, score);
+    try { localStorage.setItem("gravityHelixHighCoop", highCoop); } catch (e) {}
+    $("high").textContent = highCoop.toLocaleString();
+  } else {
+    highSolo = Math.max(highSolo, score);
+    try { localStorage.setItem("gravityHelixHighSolo", highSolo); } catch (e) {}
+    $("high").textContent = highSolo.toLocaleString();
+  }
+
+  $("overModeLabel").textContent = `${G.mode === "coop" ? "2P CO-OP" : "1P SOLO"} · SECTOR ${String(sec.id).padStart(2, "0")} (${sec.name})`;
+  $("final").textContent = score.toLocaleString();
+  $("reviveBtn").hidden = G.revived;
+  refreshFrontUI();
+  onGameOver(score);
+}
+
+async function revive() {
+  if (state !== "over" || G.revived) return;
+  state = "ad";
+  $("over").hidden = true;
+  let earned = false;
+  try { earned = await onRewardedAd(); } catch (e) { console.warn(e); }
+  $("rewarded").hidden = true;
+  if (!earned) { show("over"); G.overAt = performance.now(); return; }
+  G.revived = true; G.shields = 1; G.invuln = 2.2;
+  G.objects = G.objects.filter(o => o.z > 900);
+  G.bullets = []; G.spawnCd = 0.9;
+  keys.clear();
+  show("playing");
+  onGameStart();
+}
+
+/* =====================================================================
+6. SPAWNING AND SIMULATION
+   ===================================================================== */
+function spawn() {
+  const sec = SECTORS[G.sectorIdx];
+  const roll = Math.random();
+  const track = Math.random() < 0.5 ? 0 : 1;
+  const refAngle = (G.mode === "coop" && track === 1) ? G.angle2 : G.angle;
+  const angle = refAngle + rand(-1.55, 1.55);
+  const base = { z: FAR, angle, track, spin: 0 };
+
+  if (roll < 0.22) {
+    G.objects.push({ ...base, type: "ring", angle: refAngle + rand(-1.1, 1.1) });
+  } else if (roll < 0.22 + sec.barrierChance) {
+    const sweep = rand(0.35, 0.95) * (Math.random() < 0.5 ? -1 : 1) * (0.6 + sec.diff * 0.08);
+    G.objects.push({ ...base, type: "barrier", half: rand(0.58, 1.1), spin: sweep });
+  } else {
+    const count = sec.waveMax > 1 && Math.random() < 0.45 ? Math.ceil(rand(1, sec.waveMax)) : 1;
+    const drift = sec.drift > 0 ? rand(-sec.drift, sec.drift) : 0;
+    for (let i = 0; i < count; i++) {
+      G.objects.push({
+        ...base,
+        type: "enemy",
+        spin: drift,
+        angle: angle + i * 0.32,
+        z: FAR + i * 75,
+      });
+    }
+  }
+}
+
+function burst(angle, radius, z, color, n) {
+  for (let i = 0; i < n && G.particles.length < 420; i++) {
+    const life = rand(0.3, 0.7);
+    G.particles.push({
+      x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, z,
+      vx: rand(-0.7, 0.7), vy: rand(-0.7, 0.7), vz: rand(-300, 300),
+      life, max: life, color,
+    });
+  }
+}
+
+function destroy(o, points) {
+  o.dead = true;
+  G.score += points * G.mult;
+  burst(o.angle, TRACK[o.track], o.z, o.type === "barrier" ? COL.cyan : o.track ? COL.amber : COL.magenta, 18);
+  Sound.boom();
+  G.shake = Math.min(1, G.shake + 0.25);
+}
+
+function hit(o, hitAngle, hitTrack) {
+  if (G.invuln > 0) return;
+  burst(hitAngle, TRACK[hitTrack], 0, "#ffffff", 50);
+  Sound.boom();
+  G.shake = 1; G.hitStop = 0.12; G.flash = 0.5; G.mult = 1;
+  o.dead = true;
+  if (G.shields > 0) { G.shields--; G.invuln = 1.6; }
+  else gameOver();
+}
+
+function fireBeam(originAngle) {
+  if (G.charge < 100 || G.beam > 0) return;
+  G.charge = 0;
+  G.beam = BEAM_TIME;
+  G.beamAngle = originAngle;
+  G.shake = 1;
+  G.hitStop = 0.08;
+  Sound.roar();
+}
+
+function swapTrack() {
+  if (G.mode === "coop") return;
+  G.track ^= 1;
+  G.swapFx = 1;
+  Sound.swap(G.track === 1);
+}
+
+function update(dt) {
+  const sec = SECTORS[G.sectorIdx];
+  G.time += dt;
+  G.sectorTimer += dt;
+
+  // Auto-advance to the next Sector every 30 seconds of survival
+  if (G.sectorTimer >= 30 && G.sectorIdx < SECTORS.length - 1) {
+    G.sectorTimer = 0;
+    G.sectorIdx++;
+    G.boost = Math.min(1, G.boost + 0.7);
+    G.flash = 0.22;
+    Sound.sectorUp();
+  }
+
+  G.boost = Math.max(0, G.boost - dt * 0.35);
+  const speed = sec.speed + Math.min(G.sectorTimer * 4, 160) + G.boost * 260;
+  G.scroll = (G.scroll + speed * dt) % RING_GAP;
+  G.score += dt * (10 + sec.diff * 2) * G.mult;
+
+  if (G.mode === "solo") {
+    const dir = (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) -
+                (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0);
+    G.vel += (dir * 3.9 - G.vel) * (1 - Math.exp(-18 * dt));
+    G.angle = (G.angle + G.vel * dt + TAU) % TAU;
+    G.angle2 = G.angle;
+  } else {
+    const dir1 = (keys.has("KeyA") ? 1 : 0) - (keys.has("KeyD") ? 1 : 0);
+    const dir2 = (keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0);
+    G.vel += (dir1 * 4.0 - G.vel) * (1 - Math.exp(-18 * dt));
+    G.vel2 += (dir2 * 4.0 - G.vel2) * (1 - Math.exp(-18 * dt));
+    G.angle = (G.angle + G.vel * dt + TAU) % TAU;
+    G.angle2 = (G.angle2 + G.vel2 * dt + TAU) % TAU;
+  }
+
+  G.swapFx = Math.max(0, G.swapFx - dt * 5);
+  G.invuln = Math.max(0, G.invuln - dt);
+  G.beam = Math.max(0, G.beam - dt);
+  if (G.beam > 0 && G.mode === "solo") G.beamAngle = G.angle;
+
+  // Firing logic
+  G.fireCd -= dt;
+  if (G.fireCd <= 0 && G.beam <= 0) {
+    if (G.mode === "solo") {
+      G.bullets.push({ angle: G.angle, track: G.track, z: 20 });
+      G.fireCd = 0.13;
+    } else {
+      G.bullets.push({ angle: G.angle, track: 0, z: 20 });
+      G.bullets.push({ angle: G.angle2, track: 1, z: 20 });
+      G.fireCd = 0.15;
+    }
+    Sound.fire();
+  }
+
+  G.spawnCd -= dt;
+  if (G.spawnCd <= 0) {
+    spawn();
+    G.spawnCd = Math.max(0.38, sec.spawnRate - G.sectorTimer * 0.003);
+  }
+
+  // Bullets
+  for (const b of G.bullets) {
+    const prev = b.z;
+    b.z += 2650 * dt;
+    for (const o of G.objects) {
+      if (o.dead || o.type === "ring" || o.track !== b.track) continue;
+      const nextZ = o.z - speed * dt;
+      const width = o.type === "enemy" ? 0.17 : o.half;
+      if (prev <= o.z && b.z >= nextZ && Math.abs(angDiff(b.angle, o.angle)) < width) {
+        b.dead = true;
+        if (o.type === "enemy") destroy(o, 100);
+        break;
+      }
+    }
+    if (b.z > FAR) b.dead = true;
+  }
+
+  // Obstacles & Collectibles
+  const front = G.beam > 0 ? (BEAM_TIME - G.beam) * 7000 : -1;
+  for (const o of G.objects) {
+    if (o.dead) continue;
+    const prev = o.z;
+    o.z -= speed * dt;
+    o.angle += o.spin * dt;
+
+    if (o.type !== "ring" && o.z > -40 && o.z <= front && Math.abs(angDiff(G.beamAngle, o.angle)) < 0.25) {
+      destroy(o, 150);
+      continue;
+    }
+
+    if (prev > 0 && o.z <= 0) {
+      let checkDrone = false;
+      let droneAngle = G.angle;
+      if (G.mode === "solo") {
+        checkDrone = (o.track === G.track);
+        droneAngle = G.angle;
+      } else {
+        checkDrone = true;
+        droneAngle = o.track === 0 ? G.angle : G.angle2;
+      }
+
+      if (checkDrone) {
+        const d = Math.abs(angDiff(droneAngle, o.angle));
+        if (o.type === "ring") {
+          if (d < 0.29) {
+            o.dead = true;
+            G.mult = Math.min(12, G.mult + 1);
+            G.charge = Math.min(100, G.charge + 20);
+            G.boost = Math.min(1, G.boost + 0.55);
+            G.score += 250 * G.mult;
+            burst(o.angle, TRACK[o.track], 0, COL.cyan, 24);
+            Sound.chime();
+          }
+        } else if (d < (o.type === "enemy" ? 0.19 : o.half + 0.05)) {
+          hit(o, droneAngle, o.track);
+          if (state !== "playing") return;
+        }
+      }
+    }
+    if (o.z < -130) o.dead = true;
+  }
+
+  G.objects = G.objects.filter(o => !o.dead);
+  G.bullets = G.bullets.filter(b => !b.dead);
+}
+
+function updateFrontDemo(dt) {
+  G.sectorIdx = selectedSector;
+  G.mode = gameMode;
+  G.time += dt;
+  G.scroll = (G.scroll + 380 * dt) % RING_GAP;
+  G.angle = (Math.PI / 2) + Math.sin(G.time * 0.9) * 0.85;
+  G.angle2 = (Math.PI / 2) - Math.sin(G.time * 0.9) * 0.85;
+  G.swapFx = Math.max(0, G.swapFx - dt * 5);
+  G.demoTimer -= dt;
+  if (G.demoTimer <= 0) {
+    G.track ^= 1;
+    G.swapFx = 0.8;
+    G.demoTimer = 2.2;
+  }
+}
+
+function updateEffects(dt) {
+  for (const p of G.particles) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt;
+  }
+  G.particles = G.particles.filter(p => p.life > 0 && p.z > -FOV * 0.6);
+  G.shake = Math.max(0, G.shake - dt * 3);
+  G.flash = Math.max(0, G.flash - dt * 2);
+}
+
+/* =====================================================================
+7. RENDERING
+   ===================================================================== */
+function getCurve(z) {
+  if (z <= 0) return { x: 0, y: 0 };
+  const sec = SECTORS[G.sectorIdx];
+  const d = z / FAR;
+  const bend = d * d * R * 0.55 * sec.curve;
+  return {
+    x: Math.sin(G.time * 0.55) * bend,
+    y: Math.cos(G.time * 0.42) * bend * 0.65,
+  };
+}
+
+function project(angle, radius, z) {
+  const dynFov = FOV + G.boost * 75;
+  const s = dynFov / (dynFov + z);
+  const c = getCurve(z);
+  return {
+    x: W / 2 + c.x + Math.cos(angle) * radius * R * s,
+    y: H / 2 + c.y + Math.sin(angle) * radius * R * s,
+    s,
+  };
+}
+
+function glow(color, width, alpha = 1) {
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha * 0.22; ctx.lineWidth = width * 4; ctx.stroke();
+  ctx.globalAlpha = alpha;        ctx.lineWidth = width;     ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function path(points, close = true) {
+  ctx.beginPath();
+  points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  if (close) ctx.closePath();
+}
+
+function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, Math.max(0.5, r), 0, TAU); }
+
+function drawTunnel() {
+  const sec = SECTORS[G.sectorIdx];
+  const poly = z => Array.from({ length: SEGMENTS }, (_, i) => project(i / SEGMENTS * TAU, 1, z));
+  ctx.lineJoin = "round";
+
+  for (let z = FAR - G.scroll; z > -RING_GAP; z -= RING_GAP) {
+    path(poly(Math.max(z, -100)));
+    glow(sec.ringCol, 1, Math.max(0.04, 0.55 * (1 - z / FAR)));
+  }
+
+  for (let i = 0; i < SEGMENTS; i++) {
+    const a = i / SEGMENTS * TAU;
+    const nearP1 = Math.abs(angDiff(a, G.angle)) < (TAU / SEGMENTS) * 0.85;
+    const nearP2 = G.mode === "coop" && Math.abs(angDiff(a, G.angle2)) < (TAU / SEGMENTS) * 0.85;
+    const isActiveLane = nearP1 || nearP2;
+
+    const railPts = [];
+    for (let z = -60; z <= FAR; z += 300) railPts.push(project(a, 1, z));
+    path(railPts, false);
+
+    let laneColor = sec.railCol;
+    if (nearP1) laneColor = (G.mode === "coop" || G.track === 0) ? COL.magenta : COL.amber;
+    else if (nearP2) laneColor = COL.amber;
+
+    glow(laneColor, isActiveLane ? 1.8 : 1, isActiveLane ? 0.55 : 0.22);
+  }
+}
+
+function drawObject(o) {
+  const p = project(o.angle, TRACK[o.track], o.z);
+  const fade = Math.min(1, (FAR + 150 - o.z) / 500) * (o.z < 0 ? Math.max(0, 1 + o.z / 130) : 1);
+  const size = R * 0.085 * p.s;
+  const activeTrack = G.mode === "coop" ? true : (o.track === G.track);
+  const alpha = Math.max(0, fade) * (activeTrack ? 1 : 0.52);
+
+  if (o.type === "barrier") {
+    const arc = [];
+    for (let i = 0; i <= 12; i++) {
+      arc.push(project(o.angle - o.half + o.half * i / 6, TRACK[o.track], o.z));
+    }
+    path(arc, false);
+    glow(o.track ? COL.amber : COL.magenta, Math.max(1.5, 9 * p.s), alpha);
+    glow("#ffffff", Math.max(0.5, 2 * p.s), alpha);
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(o.angle + Math.PI / 2);
+  if (o.type === "ring") {
+    circle(0, 0, size * 1.9); glow(COL.cyan, Math.max(1, 4 * p.s), alpha);
+    circle(0, 0, size * 1.4); glow(COL.cyan, 1, alpha);
+  } else if (o.track === 0) {
+    const d = size * 0.55;
+    ctx.beginPath();
+    ctx.rect(-size, -size, size * 2, size * 2);
+    ctx.rect(-size + d, -size - d, size * 2, size * 2);
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.moveTo(x * size, y * size); ctx.lineTo(x * size + d, y * size - d);
+    }
+    glow(COL.magenta, Math.max(1, 2.5 * p.s), alpha);
+  } else {
+    path([{ x: 0, y: -size * 1.5 }, { x: size, y: 0 }, { x: 0, y: size * 1.5 }, { x: -size, y: 0 }]);
+    ctx.moveTo(-size, 0); ctx.lineTo(size, 0);
+    glow(COL.amber, Math.max(1, 2.5 * p.s), alpha);
+  }
+  ctx.restore();
+}
+
+function drawDrones() {
+  const inner = project(G.angle, TRACK[0], 0);
+  const outer = project(G.mode === "coop" ? G.angle2 : G.angle, TRACK[1], 0);
+
+  if (G.mode === "solo") {
+    path([inner, outer], false);
+    glow(COL.cyan, 1.5 + G.swapFx * 5, 0.7);
+  }
+
+  [inner, outer].forEach((p, i) => {
+    const on = G.mode === "coop" ? true : (i === G.track);
+    const angle = (G.mode === "coop" && i === 1) ? G.angle2 : G.angle;
+    const color = i ? COL.amber : COL.magenta;
+    const s = R * (on ? 0.075 : 0.05) * (1 + (on && G.mode === "solo" ? G.swapFx * 0.5 : 0));
+    if (G.invuln > 0 && on && Math.floor(G.invuln * 12) % 2) return;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle - Math.PI / 2);
+    path([{ x: 0, y: -s * 1.4 }, { x: s, y: s }, { x: 0, y: s * 0.45 }, { x: -s, y: s }]);
+    if (on) { ctx.fillStyle = color; ctx.fill(); }
+    glow(on ? "#ffffff" : color, 2, on ? 1 : 0.5);
+    if (on && G.shields > 0) { circle(0, 0, s * 2); glow(COL.green, 2); }
+    ctx.restore();
+  });
+}
+
+function drawBeam() {
+  const t = BEAM_TIME - G.beam;
+  const reach = Math.min(FAR, t * 7000);
+  const fade = Math.min(1, G.beam * 4);
+  const jitter = 1 + Math.sin(t * 90) * 0.04;
+  const a = G.beamAngle, w = 0.11 * jitter;
+  ctx.globalCompositeOperation = "lighter";
+  path([project(a - w, TRACK[0], 0), project(a - w, TRACK[1], 0), project(a + w, TRACK[1], 0),
+        project(a, TRACK[1], reach), project(a, TRACK[0], reach), project(a + w, TRACK[0], 0)]);
+  ctx.fillStyle = COL.cyan; ctx.globalAlpha = 0.4 * fade; ctx.fill();
+  path([project(a, 1, 0), project(a, 1, reach)], false);
+  glow("#ffffff", 7 * jitter, fade);
+  for (let z = (t * 2600) % 300; z < reach; z += 300) {
+    const ring = Array.from({ length: SEGMENTS }, (_, i) => project(i / SEGMENTS * TAU, 1, z));
+    path(ring); glow(COL.cyan, 2, fade * (1 - z / FAR));
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function render() {
+  ctx.fillStyle = "#05050a";
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  const k = G.shake * G.shake * 14;
+  ctx.translate(rand(-k, k), rand(-k, k));
+  drawTunnel();
+
+  const dynFov = FOV + G.boost * 75;
+  const list = [
+    ...G.objects.map(o => ({ z: o.z, draw: () => drawObject(o) })),
+    ...G.bullets.map(b => ({ z: b.z, draw: () => {
+      path([project(b.angle, TRACK[b.track], b.z), project(b.angle, TRACK[b.track], b.z + 90)], false);
+      glow(b.track ? COL.amber : COL.magenta, Math.max(1, 3 * dynFov / (dynFov + b.z)));
+    } })),
+    ...G.particles.map(q => ({ z: q.z, draw: () => {
+      const s = dynFov / (dynFov + q.z), c = getCurve(q.z);
+      ctx.fillStyle = q.color; ctx.globalAlpha = q.life / q.max;
+      ctx.fillRect(W / 2 + c.x + q.x * R * s, H / 2 + c.y + q.y * R * s, 4 * s, 4 * s);
+      ctx.globalAlpha = 1;
+    } })),
+    { z: 0, draw: drawDrones },
+  ];
+  list.sort((a, b) => b.z - a.z).forEach(e => e.draw());
+
+  if (G.beam > 0) drawBeam();
+  ctx.restore();
+
+  if (G.flash > 0) {
+    ctx.fillStyle = `rgba(0,243,255,${G.flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+const hudCache = {};
+function setText(id, value) {
+  if (hudCache[id] !== value) $(id).textContent = hudCache[id] = value;
+}
+function updateHud() {
+  const sec = SECTORS[G.sectorIdx];
+  setText("scoreLabel", G.mode === "coop" ? "CO-OP SCORE" : "SCORE");
+  setText("score", Math.floor(G.score).toLocaleString());
+  setText("sectorHud", `SECTOR ${String(sec.id).padStart(2, "0")}`);
+  setText("sectorSub", sec.name);
+  setText("mult", "x" + G.mult);
+  setText("pct", G.charge + "%");
+  setText("ready", G.charge >= 100 ? (G.mode === "coop" ? "W / UP / SPACE!" : "PRESS SPACE!") : "");
+
+  if (G.mode === "coop") {
+    setText("trackLabel", "MODE");
+    setText("track", "2P CO-OP");
+    $("track").style.color = COL.cyan;
+  } else {
+    setText("trackLabel", "ACTIVE TRACK");
+    setText("track", G.track ? "OUTER" : "INNER");
+    $("track").style.color = G.track ? COL.amber : COL.magenta;
+  }
+
+  setText("shield", G.shields ? "SHIELD x" + G.shields : "");
+  $("fill").style.width = (G.beam > 0 ? G.beam / BEAM_TIME * 100 : G.charge) + "%";
+}
+
+/* =====================================================================
+8. INPUT AND MAIN LOOP
+   ===================================================================== */
+const GAME_KEYS = ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+
+addEventListener("keydown", e => {
+  if (GAME_KEYS.includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.repeat || e.ctrlKey || e.metaKey) return;
+  if (e.code === "KeyM") Sound.toggleMute();
+
+  if (state === "credits") {
+    if (e.code === "Escape" || e.code === "Space" || e.code === "Enter") show("start");
+    return;
+  }
+
+  if (state === "start") {
+    if (e.code === "Space" || e.code === "Enter") start();
+    if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      selectedSector = (selectedSector + SECTORS.length - 1) % SECTORS.length;
+      refreshFrontUI();
+    }
+    if (e.code === "ArrowRight" || e.code === "KeyD") {
+      selectedSector = (selectedSector + 1) % SECTORS.length;
+      refreshFrontUI();
+    }
+  } else if (state === "over" && e.code === "Space") {
+    if (performance.now() - G.overAt > 250) start();
+  } else if (state === "playing") {
+    if (G.mode === "solo") {
+      if (e.code === "Space") fireBeam(G.angle);
+      if (["KeyW", "KeyS", "ArrowUp", "ArrowDown"].includes(e.code)) swapTrack();
+    } else {
+      if (e.code === "KeyW" || e.code === "Space") fireBeam(G.angle);
+      if (e.code === "ArrowUp" || e.code === "Enter") fireBeam(G.angle2);
+    }
+    if (e.code === "KeyP" || e.code === "Escape") show("paused");
+  } else if (state === "paused" && (e.code === "KeyP" || e.code === "Escape")) {
+    show("playing");
+  }
+});
+
+addEventListener("keyup", e => { if (e.code === "Space") e.preventDefault(); keys.delete(e.code); });
+addEventListener("blur", () => { keys.clear(); if (state === "playing") show("paused"); });
+addEventListener("resize", resize);
+
+// Front screen button bindings
+$("modeSoloBtn").onclick = e => { e.target.blur(); gameMode = "solo"; refreshFrontUI(); };
+$("modeCoopBtn").onclick = e => { e.target.blur(); gameMode = "coop"; refreshFrontUI(); };
+$("prevSecBtn").onclick = e => {
+  e.target.blur();
+  selectedSector = (selectedSector + SECTORS.length - 1) % SECTORS.length;
+  refreshFrontUI();
+};
+$("nextSecBtn").onclick = e => {
+  e.target.blur();
+  selectedSector = (selectedSector + 1) % SECTORS.length;
+  refreshFrontUI();
+};
+$("startBtn").onclick = e => { e.target.blur(); start(); };
+$("creditsBtn").onclick = e => { e.target.blur(); show("credits"); };
+$("closeCreditsBtn").onclick = e => { e.target.blur(); show("start"); };
+$("muteBtn").onclick = e => { e.target.blur(); Sound.init(); Sound.toggleMute(); };
+
+// Modal button bindings
+$("retryBtn").onclick = e => { e.target.blur(); start(); };
+$("reviveBtn").onclick = e => { e.target.blur(); revive(); };
+$("resumeBtn").onclick = e => { e.target.blur(); show("playing"); };
+$("homeBtn").onclick = e => { e.target.blur(); goHome(); };
+$("overHomeBtn").onclick = e => { e.target.blur(); goHome(); };
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
+  last = now;
+  if (state === "playing") {
+    if (G.hitStop > 0) G.hitStop -= dt;
+    else { update(dt); updateEffects(dt); }
+  } else if (state === "over") updateEffects(dt);
+  else if (state === "start" || state === "credits") updateFrontDemo(dt);
+
+  Sound.update(Math.min(1, (G.mult - 1) / 11 * 0.6 + (G.sectorIdx / 9) * 0.4), state === "playing");
+  render();
+  updateHud();
+  requestAnimationFrame(frame);
+}
+
+mountAds();
+refreshFrontUI();
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
